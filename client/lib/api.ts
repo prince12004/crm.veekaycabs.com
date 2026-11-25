@@ -41,6 +41,8 @@ export const presenceApi = {
   heartbeat: (active: boolean) => api.post("/api/presence/heartbeat", { active }),
   setAvailability: (availability: "available" | "busy") => api.patch("/api/presence/availability", { availability }),
   getTeam: () => api.get("/api/presence/team"),
+  getReport: (params: { from: string; to: string }) => api.get("/api/presence/report", { params }),
+  getHistory: (id: string, params: { from: string; to: string }) => api.get(`/api/presence/history/${id}`, { params }),
 };
 
 export const usersApi = {

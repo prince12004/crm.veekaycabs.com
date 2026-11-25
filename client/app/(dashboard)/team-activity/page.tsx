@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { CircleDot, Clock3, Inbox, LogOut, PauseCircle, Radio, UserCheck } from "lucide-react";
 import { presenceApi } from "@/lib/api";
 import { getCrmUser } from "@/lib/auth";
+import ActivityReports from "@/components/ActivityReports";
 
 const REFRESH_MS = 10 * 1000;
 
@@ -56,6 +57,7 @@ export default function TeamActivityPage() {
   const [team, setTeam] = useState<TeamResponse | null>(null);
   const [failed, setFailed] = useState(false);
   const [now, setNow] = useState(Date.now());
+  const [tab, setTab] = useState<"live" | "reports">("live");
 
   useEffect(() => {
     if (getCrmUser()?.role !== "super_admin") { router.replace("/dashboard"); return; }
@@ -98,10 +100,21 @@ export default function TeamActivityPage() {
             Live status of every salesperson. Updates every 10 seconds; idle for {team?.idleLogoutMinutes ?? 5} minutes signs them out.
           </p>
         </div>
-        <span className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-bold ${failed ? "border-[#f5c2c2] bg-[#fdeeee] text-[#a33a33]" : "border-[#d9efe1] bg-[#f0faf3] text-[#28804a]"}`}>
+        {tab === "live" && <span className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-bold ${failed ? "border-[#f5c2c2] bg-[#fdeeee] text-[#a33a33]" : "border-[#d9efe1] bg-[#f0faf3] text-[#28804a]"}`}>
           <Radio size={13} className={failed ? "" : "animate-pulse"} /> {failed ? "Reconnecting…" : "Live"}
-        </span>
+        </span>}
       </div>
+
+      <div role="tablist" className="inline-flex rounded-xl border border-[#e1e3e8] bg-white p-1">
+        {([["live", "Live status"], ["reports", "Reports & history"]] as const).map(([key, label]) => (
+          <button key={key} role="tab" aria-selected={tab === key} onClick={() => setTab(key)}
+            className={`rounded-lg px-4 py-2 text-sm font-bold transition ${tab === key ? "bg-[#f15a24] text-white" : "text-[#4d5360] hover:text-[#dc4e1b]"}`}>
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {tab === "reports" ? <ActivityReports /> : <>
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {tiles.map(({ label, value, icon: Icon, color }) => (
@@ -140,14 +153,17 @@ export default function TeamActivityPage() {
         ) : (
           <>
             <ul className="divide-y divide-[#eff0f3] md:hidden">
-              {members.map((m) => (
+              {members.map((m, i) => (
                 <li key={m._id} className="px-4 py-4">
                   <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0">
+                    <div className="flex min-w-0 items-start gap-3">
+                      <span className="serial-number mt-0.5 shrink-0">{i + 1}</span>
+                      <div className="min-w-0">
                       <p className="truncate font-bold text-[#262a34]">{m.name}</p>
                       <p className="mt-0.5 text-[11px] text-[#9297a2]">
                         {m.status === "logged_out" && m.logoutReason ? `Logged out (${REASONS[m.logoutReason] || m.logoutReason}) · ` : ""}Active {ago(m.lastActiveAt, now)}
                       </p>
+                      </div>
                     </div>
                     <StatusBadge status={m.status} />
                   </div>
@@ -167,6 +183,7 @@ export default function TeamActivityPage() {
               <table className="w-full min-w-[900px] text-sm">
                 <thead>
                   <tr className="border-b border-[#e8e9ed] bg-[#f7f8fa] text-left text-[10px] font-bold uppercase tracking-[0.14em] text-[#818794]">
+                    <th className="w-20 px-4 py-3">S.No</th>
                     <th className="px-4 py-3">Salesperson</th>
                     <th className="px-4 py-3">Status</th>
                     <th className="px-4 py-3">Last Active</th>
@@ -180,6 +197,7 @@ export default function TeamActivityPage() {
                 <tbody>
                   {members.map((m, i) => (
                     <tr key={m._id} className={`border-b border-[#eff0f3] ${m.receivingNext ? "bg-[#fff8f3]" : i % 2 === 1 ? "bg-[#fafbfc]" : "bg-white"}`}>
+                      <td className="px-4 py-3"><span className="serial-number">{i + 1}</span></td>
                       <td className="px-4 py-3">
                         <p className="font-bold text-[#262a34]">{m.name}</p>
                         {m.receivingNext
@@ -210,6 +228,7 @@ export default function TeamActivityPage() {
       <p className="text-xs leading-5 text-[#858b97]">
         <span className="font-bold">Pending</span> = assigned but not yet called or messaged · <span className="font-bold">Converted</span> = Booking Confirmed · <span className="font-bold">Missed</span> = different leads whose SLA ran out with them in the last {team?.missedWindowDays ?? 7} days and were moved on.
       </p>
+      </>}
     </div>
   );
 }
