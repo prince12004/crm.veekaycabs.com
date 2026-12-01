@@ -1,9 +1,11 @@
 "use client";
 
-import { Suspense, useEffect, useState, useCallback } from "react";
+import { Suspense, useEffect, useRef, useState, useCallback } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
 import Link from "next/link";
-import { Plus, Search, X, Loader2, Tags, Phone, ChevronRight, UserRound } from "lucide-react";
+import { Plus, Search, X, Loader2, Tags, Phone, ChevronRight, UserRound, Trash2 } from "lucide-react";
+import ConfirmDialog from "@/components/ConfirmDialog";
+import { rememberListUrl } from "@/lib/listState";
 import toast from "react-hot-toast";
 import { leadsApi, leadTypesApi } from "@/lib/api";
 import { isSuperAdmin } from "@/lib/auth";
@@ -32,10 +34,12 @@ function LeadsContent() {
   const router = useRouter();
   const [leads, setLeads] = useState<LeadRow[]>([]);
   const [loading, setLoading] = useState(true);
-  const [search, setSearch] = useState("");
-  const [debouncedSearch, setDebouncedSearch] = useState("");
+  // Page, search and filters come from the URL so a refresh or coming back from
+  // a lead restores exactly this view.
+  const [search, setSearch] = useState(searchParams.get("q") || "");
+  const [debouncedSearch, setDebouncedSearch] = useState(searchParams.get("q") || "");
   const [statusFilter, setStatusFilter] = useState(searchParams.get("status") || "");
-  const [leadTypeFilter, setLeadTypeFilter] = useState("");
+  const [leadTypeFilter, setLeadTypeFilter] = useState(searchParams.get("leadType") || "");
   const [quickFilter, setQuickFilter] = useState(
     Object.keys(QUICK_FILTERS).find((k) => searchParams.get(k) === "true") || ""
   );
@@ -44,7 +48,9 @@ function LeadsContent() {
   const [showTypes, setShowTypes] = useState(false);
   const [typesEditable, setTypesEditable] = useState(true);
   const [canManageTypes, setCanManageTypes] = useState(false);
-  const [page, setPage] = useState(1);
+  const [page, setPage] = useState(Math.max(parseInt(searchParams.get("page") || "1") || 1, 1));
+  const [deleting, setDeleting] = useState<LeadRow | null>(null);
+  const [deleteBusy, setDeleteBusy] = useState(false);
   const [pages, setPages] = useState(1);
   const [total, setTotal] = useState(0);
   const [showCreate, setShowCreate] = useState(searchParams.get("create") === "1");
@@ -83,11 +89,44 @@ function LeadsContent() {
 
   useEffect(() => { load(); }, [load]);
 
-  useEffect(() => { setPage(1); }, [statusFilter, leadTypeFilter, quickFilter, debouncedSearch]);
+  // Back to page 1 only when a filter actually changes, not on first load.
+  const filterKey = [statusFilter, leadTypeFilter, quickFilter, debouncedSearch].join("|");
+  const lastFilterKey = useRef(filterKey);
+  useEffect(() => {
+    if (lastFilterKey.current === filterKey) return;
+    lastFilterKey.current = filterKey;
+    setPage(1);
+  }, [filterKey]);
 
-  const clearQuickFilter = () => {
-    setQuickFilter("");
-    router.replace("/leads");
+  useEffect(() => {
+    const params = new URLSearchParams();
+    if (statusFilter) params.set("status", statusFilter);
+    if (leadTypeFilter) params.set("leadType", leadTypeFilter);
+    if (quickFilter) params.set(quickFilter, "true");
+    if (debouncedSearch) params.set("q", debouncedSearch);
+    if (page > 1) params.set("page", String(page));
+    const url = `/leads${params.toString() ? `?${params}` : ""}`;
+    router.replace(url, { scroll: false });
+    rememberListUrl("leads", url);
+  }, [statusFilter, leadTypeFilter, quickFilter, debouncedSearch, page, router]);
+
+  const clearQuickFilter = () => setQuickFilter("");
+
+  const confirmDelete = async () => {
+    if (!deleting) return;
+    setDeleteBusy(true);
+    try {
+      await leadsApi.remove(deleting._id);
+      toast.success(`${deleting.name} deleted`);
+      setDeleting(null);
+      // Stay on this view; step back a page if that was its last lead.
+      if (leads.length === 1 && page > 1) setPage((p) => p - 1);
+      else load();
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || "Failed to delete lead");
+    } finally {
+      setDeleteBusy(false);
+    }
   };
 
   const handleCreate = async (e: React.FormEvent) => {
@@ -99,7 +138,6 @@ function LeadsContent() {
       toast.success("Lead created");
       setShowCreate(false);
       setForm({ name: "", mobile: "", email: "", source: "Manual", pickupLocation: "", dropLocation: "", travelDate: "", vehicleRequirement: "", notes: "", leadType: "" });
-      router.replace("/leads");
       load();
       loadLeadTypes();
     } catch (err: any) {
@@ -194,7 +232,13 @@ function LeadsContent() {
                         className="inline-flex items-center gap-1.5 rounded-lg bg-[#f5f6f8] px-2.5 py-1.5 text-sm font-semibold text-[#363b47]">
                         <Phone size={13} className="text-[#31945c]" /> {l.mobile}
                       </a>
-                      <ChevronRight size={18} className="shrink-0 text-[#b3b7c0]" />
+                      <div className="flex shrink-0 items-center gap-1">
+                        {canManageTypes && (
+                          <button type="button" onClick={(e) => { e.stopPropagation(); setDeleting(l); }} onKeyDown={(e) => e.stopPropagation()} aria-label={`Delete ${l.name}`}
+                            className="grid h-8 w-8 place-items-center rounded-lg text-[#d64a42] hover:bg-[#fdeeee]"><Trash2 size={15} /></button>
+                        )}
+                        <ChevronRight size={18} className="text-[#b3b7c0]" />
+                      </div>
                     </div>
 
                     <div className="mt-3 flex flex-wrap gap-1.5 pl-11 text-[11px] font-semibold">
@@ -223,6 +267,7 @@ function LeadsContent() {
                   <th className="px-4 py-3">Assigned To</th>
                   <th className="px-4 py-3">Status</th>
                   <th className="px-4 py-3">Created</th>
+                  {canManageTypes && <th className="px-4 py-3">Action</th>}
                 </tr>
               </thead>
               <tbody>
@@ -249,6 +294,12 @@ function LeadsContent() {
                         <span className="text-xs font-bold px-2 py-0.5 rounded-full" style={{ backgroundColor: badge.bg, color: badge.text }}>{l.status}</span>
                       </td>
                       <td className="px-4 py-3 text-[#9090A8] text-xs">{new Date(l.createdAt).toLocaleDateString("en-IN")}</td>
+                      {canManageTypes && (
+                        <td className="px-4 py-3">
+                          <button type="button" onClick={(e) => { e.stopPropagation(); setDeleting(l); }} aria-label={`Delete ${l.name}`} title="Delete lead"
+                            className="grid h-8 w-8 place-items-center rounded-lg text-[#d64a42] transition hover:bg-[#fdeeee]"><Trash2 size={15} /></button>
+                        </td>
+                      )}
                     </tr>
                   );
                 })}
@@ -317,6 +368,16 @@ function LeadsContent() {
             </form>
           </div>
         </div>
+      )}
+
+      {deleting && (
+        <ConfirmDialog
+          title="Delete this lead?"
+          message={<><span className="font-bold text-[#262a34]">{deleting.name}</span> ({deleting.leadCode}) will be removed from all lists and counts. Its history is kept.</>}
+          busy={deleteBusy}
+          onConfirm={confirmDelete}
+          onCancel={() => setDeleting(null)}
+        />
       )}
 
       {showTypes && (

@@ -2,12 +2,14 @@
 
 import { useEffect, useState, useCallback } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { ArrowLeft, Phone, MessageCircle, StickyNote, Loader2, Clock, User as UserIcon } from "lucide-react";
+import { ArrowLeft, Phone, MessageCircle, StickyNote, Loader2, Clock, User as UserIcon, Trash2 } from "lucide-react";
 import toast from "react-hot-toast";
 import { leadsApi, leadTypesApi, usersApi } from "@/lib/api";
 import { getCrmUser } from "@/lib/auth";
 import { ACTIVE_STATUSES, REASON_REQUIRED, SUPER_ADMIN_REVIEW } from "@/lib/leadOptions";
 import LeadTypeSelect from "@/components/LeadTypeSelect";
+import ConfirmDialog from "@/components/ConfirmDialog";
+import { lastList } from "@/lib/listState";
 
 interface SalespersonOption { _id: string; name: string; isActive: boolean; role: string; }
 
@@ -24,6 +26,11 @@ export default function LeadDetailPage() {
   const [noteText, setNoteText] = useState("");
   const [followUp, setFollowUp] = useState("");
   const [savingStatus, setSavingStatus] = useState(false);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [deleteBusy, setDeleteBusy] = useState(false);
+  // Where "Back" goes: the list (with its page, search and filters) this lead was opened from.
+  const [back, setBack] = useState({ url: "/leads", label: "Back to Leads" });
+  useEffect(() => { setBack(lastList()); }, []);
   const [leadTypes, setLeadTypes] = useState<string[]>([]);
 
   const load = useCallback(() => {
@@ -61,29 +68,38 @@ export default function LeadDetailPage() {
     setSavingStatus(true);
     try {
       const { data } = await leadsApi.update(id, { status: newStatus, reason });
-      // A lost lead moves to the Super Admin's Lost Leads section.
-      if (newStatus === "Lost") {
-        toast.success("Lead moved to Lost Leads");
-        router.push(user?.role === "super_admin" ? "/lost-leads" : "/leads");
-        return;
-      }
-      // The server has just moved the lead to Super Admin, so a
-      // salesperson can no longer open it — go back to their list instead.
-      if (user?.role !== "super_admin" && SUPER_ADMIN_REVIEW.includes(newStatus)) {
-        if (newStatus === "Interested" && !data.notification?.sent) {
+      // A salesperson can't open a lead once it's Lost or sent to Super Admin,
+      // so they go back to the exact list view they came from. Super Admin
+      // stays here and sees the lead update in place.
+      if (user?.role !== "super_admin" && (newStatus === "Lost" || SUPER_ADMIN_REVIEW.includes(newStatus))) {
+        if (newStatus === "Lost") toast.success("Lead marked Lost and moved to Lost Leads");
+        else if (newStatus === "Interested" && !data.notification?.sent) {
           toast.error("Lead moved to Super Admin, but the WhatsApp alert could not be sent");
         } else {
           toast.success("Lead sent to Super Admin for review");
         }
-        router.push("/leads");
+        router.push(back.url);
         return;
       }
+      toast.success(newStatus === "Lost" ? "Lead marked Lost" : "Status updated");
       toast.success("Status updated");
       load();
     } catch (err: any) {
       toast.error(err?.response?.data?.message || "Failed to update status");
     } finally {
       setSavingStatus(false);
+    }
+  };
+
+  const handleDelete = async () => {
+    setDeleteBusy(true);
+    try {
+      await leadsApi.remove(id);
+      toast.success("Lead deleted");
+      router.push(back.url);
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || "Failed to delete lead");
+      setDeleteBusy(false);
     }
   };
 
@@ -133,8 +149,8 @@ export default function LeadDetailPage() {
 
   return (
     <div className="crm-detail-theme mx-auto min-h-full w-full max-w-none space-y-5 pb-20 lg:pb-2">
-      <button onClick={() => router.push(isLost ? "/lost-leads" : "/leads")} className="flex items-center gap-1.5 text-sm text-[#4A4A6A] hover:text-[#E8540A]">
-        <ArrowLeft size={15} /> {isLost ? "Back to Lost Leads" : "Back to Leads"}
+      <button onClick={() => router.push(back.url)} className="flex items-center gap-1.5 text-sm text-[#4A4A6A] hover:text-[#E8540A]">
+        <ArrowLeft size={15} /> {back.label}
       </button>
 
       {isLost && (
@@ -159,8 +175,23 @@ export default function LeadDetailPage() {
             className="border-[1.5px] border-[#E4E5EF] focus:border-[#E8540A] rounded-xl px-3 py-2 text-sm font-semibold outline-none bg-white">
             {statusOptions.map((s) => <option key={s} value={s} disabled={!ACTIVE_STATUSES.includes(s)}>{s}</option>)}
           </select>
+          {user?.role === "super_admin" && (
+            <button onClick={() => setConfirmingDelete(true)} className="flex items-center gap-1.5 rounded-xl border-[1.5px] border-[#f5c2c2] px-3 py-2 text-sm font-semibold text-[#d64a42] transition hover:bg-[#fdeeee]">
+              <Trash2 size={14} /> Delete
+            </button>
+          )}
         </div>
       </div>
+
+      {confirmingDelete && (
+        <ConfirmDialog
+          title="Delete this lead?"
+          message={<><span className="font-bold text-[#262a34]">{lead.name}</span> ({lead.leadCode}) will be removed from all lists and counts. Its history is kept.</>}
+          busy={deleteBusy}
+          onConfirm={handleDelete}
+          onCancel={() => setConfirmingDelete(false)}
+        />
+      )}
 
       <div className="grid md:grid-cols-3 gap-5">
         <div className="md:col-span-2 space-y-5">

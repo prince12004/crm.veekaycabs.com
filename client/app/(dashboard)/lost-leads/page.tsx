@@ -1,9 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
-import { Archive, CalendarX, Loader2, Plus, RotateCcw, Search, Undo2, X } from "lucide-react";
+import { Archive, CalendarX, Loader2, Plus, RotateCcw, Search, Trash2, Undo2, X } from "lucide-react";
+import ConfirmDialog from "@/components/ConfirmDialog";
+import { rememberListUrl } from "@/lib/listState";
 import toast from "react-hot-toast";
 import { leadsApi, leadTypesApi } from "@/lib/api";
 import { getCrmUser } from "@/lib/auth";
@@ -22,18 +24,22 @@ interface ActiveLead { _id: string; leadCode: string; name: string; mobile: stri
 
 type Modal = { type: "add" } | { type: "restore"; lead: LostLead } | null;
 
-export default function LostLeadsPage() {
+function LostLeadsContent() {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const [allowed, setAllowed] = useState(false);
   const [leads, setLeads] = useState<LostLead[]>([]);
   const [summary, setSummary] = useState<Summary | null>(null);
   const [loading, setLoading] = useState(true);
-  const [search, setSearch] = useState("");
-  const [debouncedSearch, setDebouncedSearch] = useState("");
-  const [source, setSource] = useState("");
-  const [leadType, setLeadType] = useState("");
+  // Page, search and filters live in the URL so they survive opening a lead.
+  const [search, setSearch] = useState(searchParams.get("q") || "");
+  const [debouncedSearch, setDebouncedSearch] = useState(searchParams.get("q") || "");
+  const [source, setSource] = useState(searchParams.get("source") || "");
+  const [leadType, setLeadType] = useState(searchParams.get("leadType") || "");
   const [leadTypes, setLeadTypes] = useState<string[]>([]);
-  const [page, setPage] = useState(1);
+  const [page, setPage] = useState(Math.max(parseInt(searchParams.get("page") || "1") || 1, 1));
+  const [deleting, setDeleting] = useState<LostLead | null>(null);
+  const [deleteBusy, setDeleteBusy] = useState(false);
   const [pages, setPages] = useState(1);
   const [total, setTotal] = useState(0);
 
@@ -56,7 +62,46 @@ export default function LostLeadsPage() {
     return () => clearTimeout(t);
   }, [search]);
 
-  useEffect(() => { setPage(1); }, [debouncedSearch, source, leadType]);
+  const filterKey = [debouncedSearch, source, leadType].join("|");
+  const lastFilterKey = useRef(filterKey);
+  useEffect(() => {
+    if (lastFilterKey.current === filterKey) return;
+    lastFilterKey.current = filterKey;
+    setPage(1);
+  }, [filterKey]);
+
+  useEffect(() => {
+    if (!allowed) return;
+    const params = new URLSearchParams();
+    if (debouncedSearch) params.set("q", debouncedSearch);
+    if (source) params.set("source", source);
+    if (leadType) params.set("leadType", leadType);
+    if (page > 1) params.set("page", String(page));
+    const url = `/lost-leads${params.toString() ? `?${params}` : ""}`;
+    router.replace(url, { scroll: false });
+    rememberListUrl("lost", url);
+  }, [allowed, debouncedSearch, source, leadType, page, router]);
+
+  // After a lead leaves this list, stay on the same view; step back a page if it was the last one.
+  const reloadAfterRemoval = () => {
+    if (leads.length === 1 && page > 1) setPage((p) => p - 1);
+    else load();
+  };
+
+  const confirmDelete = async () => {
+    if (!deleting) return;
+    setDeleteBusy(true);
+    try {
+      await leadsApi.remove(deleting._id);
+      toast.success(`${deleting.name} deleted`);
+      setDeleting(null);
+      reloadAfterRemoval();
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || "Failed to delete lead");
+    } finally {
+      setDeleteBusy(false);
+    }
+  };
 
   const load = useCallback(() => {
     if (!allowed) return;
@@ -108,8 +153,10 @@ export default function LostLeadsPage() {
         await leadsApi.update(modal.lead._id, { status: restoreTo });
         toast.success(`${modal.lead.name} restored as ${restoreTo}`);
       }
+      const restored = modal.type === "restore";
       openModal(null);
-      load();
+      if (restored) reloadAfterRemoval();
+      else load();
     } catch (err: any) {
       toast.error(err?.response?.data?.message || "Could not save");
     } finally {
@@ -209,6 +256,10 @@ export default function LostLeadsPage() {
                         className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-[#e1e3e8] px-2.5 py-1.5 text-xs font-bold text-[#4d5360] transition hover:border-[#f15a24]/50 hover:text-[#dc4e1b]">
                         <RotateCcw size={13} /> Restore
                       </button>
+                      <button onClick={() => setDeleting(l)} aria-label={`Delete ${l.name}`} title="Delete lead"
+                        className="ml-1.5 inline-grid h-8 w-8 place-items-center rounded-lg text-[#d64a42] align-middle transition hover:bg-[#fdeeee]">
+                        <Trash2 size={15} />
+                      </button>
                     </td>
                   </tr>
                 ))}
@@ -224,6 +275,16 @@ export default function LostLeadsPage() {
           <span className="text-xs font-semibold text-[#747987]">Page {page} of {pages} · {total} leads</span>
           <button disabled={page >= pages} onClick={() => setPage((p) => p + 1)} className="rounded-xl border border-[#e1e3e8] bg-white px-3.5 py-2 font-semibold text-[#555b68] transition hover:border-[#f15a24]/50 disabled:opacity-40">Next</button>
         </div>
+      )}
+
+      {deleting && (
+        <ConfirmDialog
+          title="Delete this lead?"
+          message={<><span className="font-bold text-[#262a34]">{deleting.name}</span> ({deleting.leadCode}) will be removed from Lost Leads and every other list. Its history is kept.</>}
+          busy={deleteBusy}
+          onConfirm={confirmDelete}
+          onCancel={() => setDeleting(null)}
+        />
       )}
 
       {modal && (
@@ -283,5 +344,13 @@ export default function LostLeadsPage() {
         </div>
       )}
     </div>
+  );
+}
+
+export default function LostLeadsPage() {
+  return (
+    <Suspense fallback={null}>
+      <LostLeadsContent />
+    </Suspense>
   );
 }

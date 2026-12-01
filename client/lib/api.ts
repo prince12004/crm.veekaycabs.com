@@ -67,5 +67,6 @@ export const leadsApi = {
   create: (data: Record<string, unknown>) => api.post("/api/leads", data),
   update: (id: string, data: Record<string, unknown>) => api.put(`/api/leads/${id}`, data),
   assign: (id: string, assignedTo: string) => api.patch(`/api/leads/${id}/assign`, { assignedTo }),
+  remove: (id: string) => api.delete(`/api/leads/${id}`),
   addActivity: (id: string, data: { type: string; message?: string }) => api.post(`/api/leads/${id}/activity`, data),
 };
