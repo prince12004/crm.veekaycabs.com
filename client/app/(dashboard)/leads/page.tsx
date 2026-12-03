@@ -5,6 +5,7 @@ import { useSearchParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import { Plus, Search, X, Loader2, Tags, Phone, ChevronRight, UserRound, Trash2 } from "lucide-react";
 import ConfirmDialog from "@/components/ConfirmDialog";
+import CustomerLeadsModal from "@/components/CustomerLeadsModal";
 import { rememberListUrl } from "@/lib/listState";
 import toast from "react-hot-toast";
 import { leadsApi, leadTypesApi } from "@/lib/api";
@@ -27,6 +28,8 @@ interface LeadRow {
   _id: string; leadCode: string; name: string; mobile: string; source: string;
   status: string; priority: string; createdAt: string; leadType?: string;
   assignedTo?: { name: string } | null;
+  // Set when the list is grouped by customer.
+  customerLeadCount?: number;
 }
 
 function LeadsContent() {
@@ -40,6 +43,10 @@ function LeadsContent() {
   const [debouncedSearch, setDebouncedSearch] = useState(searchParams.get("q") || "");
   const [statusFilter, setStatusFilter] = useState(searchParams.get("status") || "");
   const [leadTypeFilter, setLeadTypeFilter] = useState(searchParams.get("leadType") || "");
+  // One row per customer (mobile number) unless switched to every lead.
+  const [byCustomer, setByCustomer] = useState(searchParams.get("view") !== "all");
+  const [totalLeads, setTotalLeads] = useState(0);
+  const [viewingCustomer, setViewingCustomer] = useState<{ mobile: string; name: string } | null>(null);
   const [quickFilter, setQuickFilter] = useState(
     Object.keys(QUICK_FILTERS).find((k) => searchParams.get(k) === "true") || ""
   );
@@ -81,16 +88,19 @@ function LeadsContent() {
     if (leadTypeFilter) params.leadType = leadTypeFilter;
     if (quickFilter) params[quickFilter] = "true";
     if (debouncedSearch) params.search = debouncedSearch;
+    if (byCustomer) params.groupByCustomer = "true";
     leadsApi.getAll(params)
-      .then(({ data }) => { setLeads(data.data || []); setPages(data.pages || 1); setTotal(data.total || 0); })
+      .then(({ data }) => {
+        setLeads(data.data || []); setPages(data.pages || 1); setTotal(data.total || 0); setTotalLeads(data.totalLeads ?? data.total ?? 0);
+      })
       .catch(() => toast.error("Failed to load leads"))
       .finally(() => setLoading(false));
-  }, [page, statusFilter, leadTypeFilter, quickFilter, debouncedSearch]);
+  }, [page, statusFilter, leadTypeFilter, quickFilter, debouncedSearch, byCustomer]);
 
   useEffect(() => { load(); }, [load]);
 
   // Back to page 1 only when a filter actually changes, not on first load.
-  const filterKey = [statusFilter, leadTypeFilter, quickFilter, debouncedSearch].join("|");
+  const filterKey = [statusFilter, leadTypeFilter, quickFilter, debouncedSearch, byCustomer].join("|");
   const lastFilterKey = useRef(filterKey);
   useEffect(() => {
     if (lastFilterKey.current === filterKey) return;
@@ -104,11 +114,12 @@ function LeadsContent() {
     if (leadTypeFilter) params.set("leadType", leadTypeFilter);
     if (quickFilter) params.set(quickFilter, "true");
     if (debouncedSearch) params.set("q", debouncedSearch);
+    if (!byCustomer) params.set("view", "all");
     if (page > 1) params.set("page", String(page));
     const url = `/leads${params.toString() ? `?${params}` : ""}`;
     router.replace(url, { scroll: false });
     rememberListUrl("leads", url);
-  }, [statusFilter, leadTypeFilter, quickFilter, debouncedSearch, page, router]);
+  }, [statusFilter, leadTypeFilter, quickFilter, debouncedSearch, byCustomer, page, router]);
 
   const clearQuickFilter = () => setQuickFilter("");
 
@@ -153,7 +164,11 @@ function LeadsContent() {
         <div>
           <p className="text-xs font-bold uppercase tracking-[0.16em] text-[#e6531c]">Customer pipeline</p>
           <h1 className="mt-1 text-3xl font-black tracking-tight text-[#191b23]">Leads</h1>
-          <p className="mt-1 text-sm text-[#777d89]">{total.toLocaleString("en-IN")} total enquiries</p>
+          <p className="mt-1 text-sm text-[#777d89]">
+            {byCustomer
+              ? <>{total.toLocaleString("en-IN")} customers · {totalLeads.toLocaleString("en-IN")} total enquiries</>
+              : <>{total.toLocaleString("en-IN")} total enquiries</>}
+          </p>
         </div>
         <div className="flex flex-wrap gap-2">
           {canManageTypes && (
@@ -184,6 +199,10 @@ function LeadsContent() {
           <option value="none">Not set</option>
           {leadTypes.map((t) => <option key={t} value={t}>{t}</option>)}
         </select>
+        <label className="flex cursor-pointer select-none items-center gap-2 rounded-xl border border-[#e1e3e8] bg-white px-3 py-2.5 text-sm font-semibold text-[#454b58]">
+          <input type="checkbox" checked={byCustomer} onChange={(e) => setByCustomer(e.target.checked)} className="h-4 w-4 accent-[#f15a24]" />
+          One row per customer
+        </label>
       </div>
 
       {quickFilter && (
@@ -220,6 +239,7 @@ function LeadsContent() {
                           <p className="mt-0.5 font-mono text-[11px] text-[#9297a2]">
                             {l.leadCode} · {new Date(l.createdAt).toLocaleDateString("en-IN")}
                           </p>
+                          <ViewAllButton lead={l} onOpen={setViewingCustomer} />
                         </div>
                       </div>
                       <span className="shrink-0 whitespace-nowrap rounded-full px-2.5 py-1 text-[11px] font-bold" style={{ backgroundColor: badge.bg, color: badge.text }}>
@@ -280,6 +300,7 @@ function LeadsContent() {
                       <td className="px-4 py-3">
                         <p className="font-bold text-[#262a34]">{l.name}</p>
                         <p className="mt-0.5 font-mono text-[11px] text-[#9297a2]">{l.leadCode}</p>
+                        <ViewAllButton lead={l} onOpen={setViewingCustomer} />
                       </td>
                       <td className="px-4 py-3 text-[#4A4A6A]">{l.mobile}</td>
                       <td className="px-4 py-3 text-[#4A4A6A] text-xs">{l.source}</td>
@@ -370,6 +391,10 @@ function LeadsContent() {
         </div>
       )}
 
+      {viewingCustomer && (
+        <CustomerLeadsModal mobile={viewingCustomer.mobile} name={viewingCustomer.name} onClose={() => setViewingCustomer(null)} />
+      )}
+
       {deleting && (
         <ConfirmDialog
           title="Delete this lead?"
@@ -397,5 +422,18 @@ export default function LeadsPage() {
     <Suspense fallback={null}>
       <LeadsContent />
     </Suspense>
+  );
+}
+
+// Shown on a customer's row when they have more than one lead.
+function ViewAllButton({ lead, onOpen }: { lead: LeadRow; onOpen: (c: { mobile: string; name: string }) => void }) {
+  if (!lead.customerLeadCount || lead.customerLeadCount < 2) return null;
+  return (
+    <button type="button"
+      onClick={(e) => { e.stopPropagation(); onOpen({ mobile: lead.mobile, name: lead.name }); }}
+      onKeyDown={(e) => e.stopPropagation()}
+      className="mt-1.5 inline-flex items-center gap-1 rounded-full border border-[#f15a24]/30 bg-[#fff1e9] px-2.5 py-0.5 text-[11px] font-bold text-[#db4d16] transition hover:bg-[#ffe4d6]">
+      View all ({lead.customerLeadCount})
+    </button>
   );
 }
