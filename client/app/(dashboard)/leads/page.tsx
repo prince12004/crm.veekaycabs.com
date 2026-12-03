@@ -49,6 +49,8 @@ function LeadsContent() {
   // One row per customer (mobile number) unless switched to every lead.
   const [byCustomer, setByCustomer] = useState(searchParams.get("view") !== "all");
   const [totalLeads, setTotalLeads] = useState(0);
+  const [day, setDay] = useState(["today", "yesterday"].includes(searchParams.get("day") || "") ? searchParams.get("day")! : "");
+  const [dayCounts, setDayCounts] = useState<{ all: number; today: number; yesterday: number } | null>(null);
   const [viewingCustomer, setViewingCustomer] = useState<{ mobile: string; name: string } | null>(null);
   const [quickFilter, setQuickFilter] = useState(
     Object.keys(QUICK_FILTERS).find((k) => searchParams.get(k) === "true") || ""
@@ -92,18 +94,20 @@ function LeadsContent() {
     if (quickFilter) params[quickFilter] = "true";
     if (debouncedSearch) params.search = debouncedSearch;
     if (byCustomer) params.groupByCustomer = "true";
+    if (day) params.day = day;
     leadsApi.getAll(params)
       .then(({ data }) => {
         setLeads(data.data || []); setPages(data.pages || 1); setTotal(data.total || 0); setTotalLeads(data.totalLeads ?? data.total ?? 0);
+        setDayCounts(data.dayCounts || null);
       })
       .catch(() => toast.error("Failed to load leads"))
       .finally(() => setLoading(false));
-  }, [page, statusFilter, leadTypeFilter, quickFilter, debouncedSearch, byCustomer]);
+  }, [page, statusFilter, leadTypeFilter, quickFilter, debouncedSearch, byCustomer, day]);
 
   useEffect(() => { load(); }, [load]);
 
   // Back to page 1 only when a filter actually changes, not on first load.
-  const filterKey = [statusFilter, leadTypeFilter, quickFilter, debouncedSearch, byCustomer].join("|");
+  const filterKey = [statusFilter, leadTypeFilter, quickFilter, debouncedSearch, byCustomer, day].join("|");
   const lastFilterKey = useRef(filterKey);
   useEffect(() => {
     if (lastFilterKey.current === filterKey) return;
@@ -118,11 +122,12 @@ function LeadsContent() {
     if (quickFilter) params.set(quickFilter, "true");
     if (debouncedSearch) params.set("q", debouncedSearch);
     if (!byCustomer) params.set("view", "all");
+    if (day) params.set("day", day);
     if (page > 1) params.set("page", String(page));
     const url = `/leads${params.toString() ? `?${params}` : ""}`;
     router.replace(url, { scroll: false });
     rememberListUrl("leads", url);
-  }, [statusFilter, leadTypeFilter, quickFilter, debouncedSearch, byCustomer, page, router]);
+  }, [statusFilter, leadTypeFilter, quickFilter, debouncedSearch, byCustomer, day, page, router]);
 
   const clearQuickFilter = () => setQuickFilter("");
 
@@ -185,6 +190,18 @@ function LeadsContent() {
             <Plus size={16} /> Add lead
           </button>
         </div>
+      </div>
+
+      <div role="group" aria-label="Filter by day" className="grid grid-cols-3 gap-2 sm:flex">
+        {([["", "All leads", "all"], ["today", "Today", "today"], ["yesterday", "Yesterday", "yesterday"]] as const).map(([value, label, key]) => (
+          <button key={key} type="button" onClick={() => setDay(value)} aria-pressed={day === value}
+            className={`flex flex-col items-center gap-0.5 rounded-xl border px-4 py-2.5 text-sm font-bold transition sm:flex-row sm:gap-2 ${day === value ? "border-[#f15a24] bg-[#f15a24] text-white" : "border-[#e1e3e8] bg-white text-[#4d5360] hover:border-[#f15a24]/50 hover:text-[#dc4e1b]"}`}>
+            {label}
+            <span className={`rounded-full px-2 py-0.5 text-xs tabular-nums ${day === value ? "bg-white/25" : "bg-[#f3f4f6]"}`}>
+              {dayCounts ? dayCounts[key].toLocaleString("en-IN") : "–"}
+            </span>
+          </button>
+        ))}
       </div>
 
       <div className="flex flex-wrap gap-3 rounded-2xl border border-[#e7e9ed] bg-white p-3.5 shadow-[0_2px_8px_rgba(24,28,40,0.025)] sm:p-4">
