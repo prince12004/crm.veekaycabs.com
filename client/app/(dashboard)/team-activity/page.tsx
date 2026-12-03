@@ -128,7 +128,7 @@ export default function TeamActivityPage() {
         ))}
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <div className="flex items-center gap-3 rounded-2xl border border-[#e7e9ed] bg-white p-4">
           <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#fff1e9] text-[#dc4e1b]"><CircleDot size={18} /></span>
           <div className="min-w-0">
@@ -180,42 +180,42 @@ export default function TeamActivityPage() {
               ))}
             </ul>
             <div className="table-scroll hidden overflow-auto md:block">
-              <table className="w-full min-w-[900px] text-sm">
+              <table className="w-full min-w-[740px] text-sm">
                 <thead>
-                  <tr className="border-b border-[#e8e9ed] bg-[#f7f8fa] text-left text-[10px] font-bold uppercase tracking-[0.14em] text-[#818794]">
-                    <th className="w-20 px-4 py-3">S.No</th>
-                    <th className="px-4 py-3">Salesperson</th>
-                    <th className="px-4 py-3">Status</th>
-                    <th className="px-4 py-3">Last Active</th>
-                    <th className="px-4 py-3 text-right">Assigned</th>
-                    <th className="px-4 py-3 text-right">Pending</th>
-                    <th className="px-4 py-3 text-right">Contacted</th>
-                    <th className="px-4 py-3 text-right">Converted</th>
-                    <th className="px-4 py-3 text-right whitespace-nowrap">Missed ({team.missedWindowDays ?? 7}d)</th>
+                  <tr className="border-b border-[#e8e9ed] bg-[#f7f8fa] text-left text-[10px] font-bold uppercase tracking-[0.08em] text-[#818794]">
+                    <th className="w-16 px-2.5 py-3">S.No</th>
+                    <th className="px-2.5 py-3">Salesperson</th>
+                    <th className="px-2.5 py-3">Status</th>
+                    <th className="px-2.5 py-3">Last Active</th>
+                    <th className="px-2.5 py-3 text-right">Assigned</th>
+                    <th className="px-2.5 py-3 text-right">Pending</th>
+                    <th className="px-2.5 py-3 text-right">Contacted</th>
+                    <th className="px-2.5 py-3 text-right">Converted</th>
+                    <th className="px-2.5 py-3 text-right whitespace-nowrap">Missed ({team.missedWindowDays ?? 7}d)</th>
                   </tr>
                 </thead>
                 <tbody>
                   {members.map((m, i) => (
                     <tr key={m._id} className={`border-b border-[#eff0f3] ${m.receivingNext ? "bg-[#fff8f3]" : i % 2 === 1 ? "bg-[#fafbfc]" : "bg-white"}`}>
-                      <td className="px-4 py-3"><span className="serial-number">{i + 1}</span></td>
-                      <td className="px-4 py-3">
-                        <p className="font-bold text-[#262a34]">{m.name}</p>
+                      <td className="px-2.5 py-3"><span className="serial-number">{i + 1}</span></td>
+                      <td className="px-2.5 py-3">
+                        <p className="max-w-[200px] truncate font-bold text-[#262a34]" title={m.name}>{m.name}</p>
                         {m.receivingNext
                           ? <p className="mt-0.5 text-[11px] font-bold text-[#dc4e1b]">● Receiving the next lead</p>
-                          : <p className="mt-0.5 text-[11px] text-[#9297a2]">{m.email}</p>}
+                          : <p className="mt-0.5 max-w-[200px] truncate text-[11px] text-[#9297a2]" title={m.email}>{m.email}</p>}
                       </td>
-                      <td className="px-4 py-3">
+                      <td className="px-2.5 py-3">
                         <StatusBadge status={m.status} />
                         {m.status === "logged_out" && m.logoutReason && (
                           <p className="mt-1 text-[11px] text-[#9297a2]">{REASONS[m.logoutReason] || m.logoutReason} · {ago(m.loggedOutAt, now)}</p>
                         )}
                       </td>
-                      <td className="whitespace-nowrap px-4 py-3 text-xs text-[#4A4A6A]">{ago(m.lastActiveAt, now)}</td>
-                      <td className="px-4 py-3 text-right font-bold tabular-nums text-[#262a34]">{m.assigned}</td>
-                      <td className="px-4 py-3 text-right tabular-nums text-[#a1620f]">{m.pending}</td>
-                      <td className="px-4 py-3 text-right tabular-nums text-[#4A4A6A]">{m.contacted}</td>
-                      <td className="px-4 py-3 text-right tabular-nums text-[#1f7a43]">{m.converted}</td>
-                      <td className="px-4 py-3 text-right tabular-nums text-[#a33a33]">{m.missed}</td>
+                      <td className="whitespace-nowrap px-2.5 py-3 text-xs text-[#4A4A6A]">{ago(m.lastActiveAt, now)}</td>
+                      <td className="px-2.5 py-3 text-right font-bold tabular-nums text-[#262a34]">{m.assigned}</td>
+                      <td className="px-2.5 py-3 text-right tabular-nums text-[#a1620f]">{m.pending}</td>
+                      <td className="px-2.5 py-3 text-right tabular-nums text-[#4A4A6A]">{m.contacted}</td>
+                      <td className="px-2.5 py-3 text-right tabular-nums text-[#1f7a43]">{m.converted}</td>
+                      <td className="px-2.5 py-3 text-right tabular-nums text-[#a33a33]">{m.missed}</td>
                     </tr>
                   ))}
                 </tbody>

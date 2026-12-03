@@ -3,8 +3,9 @@
 import { Suspense, useEffect, useRef, useState, useCallback } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
 import Link from "next/link";
-import { Plus, Search, X, Loader2, Tags, Phone, ChevronRight, UserRound, Trash2 } from "lucide-react";
+import { Plus, Search, X, Loader2, Tags, Phone, ChevronRight, UserRound, Trash2, Layers } from "lucide-react";
 import ConfirmDialog from "@/components/ConfirmDialog";
+import Pagination from "@/components/Pagination";
 import CustomerLeadsModal from "@/components/CustomerLeadsModal";
 import { rememberListUrl } from "@/lib/listState";
 import toast from "react-hot-toast";
@@ -30,6 +31,8 @@ interface LeadRow {
   assignedTo?: { name: string } | null;
   // Set when the list is grouped by customer.
   customerLeadCount?: number;
+  // Set when the customer booked on the website after this enquiry.
+  booking?: { bookingId?: string; daysAfterEnquiry?: number };
 }
 
 function LeadsContent() {
@@ -145,8 +148,10 @@ function LeadsContent() {
     if (!form.name || !form.mobile) { toast.error("Name and mobile are required"); return; }
     setSubmitting(true);
     try {
-      await leadsApi.create(form);
-      toast.success("Lead created");
+      const { data } = await leadsApi.create(form);
+      toast.success(data?.merged
+        ? `This customer already has an open lead (${data.data?.leadCode}); the enquiry was added to it`
+        : "Lead created");
       setShowCreate(false);
       setForm({ name: "", mobile: "", email: "", source: "Manual", pickupLocation: "", dropLocation: "", travelDate: "", vehicleRequirement: "", notes: "", leadType: "" });
       load();
@@ -189,17 +194,17 @@ function LeadsContent() {
             className="w-full rounded-xl border border-[#e1e3e8] bg-[#fbfbfc] py-2.5 pl-9 pr-3 text-sm outline-none transition focus:border-[#f15a24] focus:bg-white focus:ring-4 focus:ring-[#f15a24]/10" />
         </div>
         <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}
-          className="rounded-xl border border-[#e1e3e8] bg-white px-3 py-2.5 text-sm text-[#454b58] outline-none transition focus:border-[#f15a24] focus:ring-4 focus:ring-[#f15a24]/10">
+          className="w-full rounded-xl border border-[#e1e3e8] bg-white px-3 py-2.5 text-sm text-[#454b58] outline-none transition focus:border-[#f15a24] focus:ring-4 focus:ring-[#f15a24]/10 sm:w-auto">
           <option value="">All Status</option>
           {STATUSES.map((s) => <option key={s} value={s}>{s}</option>)}
         </select>
         <select value={leadTypeFilter} onChange={(e) => setLeadTypeFilter(e.target.value)} aria-label="Lead type filter"
-          className="rounded-xl border border-[#e1e3e8] bg-white px-3 py-2.5 text-sm text-[#454b58] outline-none transition focus:border-[#f15a24] focus:ring-4 focus:ring-[#f15a24]/10">
+          className="w-full rounded-xl border border-[#e1e3e8] bg-white px-3 py-2.5 text-sm text-[#454b58] outline-none transition focus:border-[#f15a24] focus:ring-4 focus:ring-[#f15a24]/10 sm:w-auto">
           <option value="">All Lead Types</option>
           <option value="none">Not set</option>
           {leadTypes.map((t) => <option key={t} value={t}>{t}</option>)}
         </select>
-        <label className="flex cursor-pointer select-none items-center gap-2 rounded-xl border border-[#e1e3e8] bg-white px-3 py-2.5 text-sm font-semibold text-[#454b58]">
+        <label className="flex w-full cursor-pointer select-none items-center gap-2 rounded-xl border border-[#e1e3e8] bg-white px-3 py-2.5 text-sm font-semibold text-[#454b58] sm:w-auto">
           <input type="checkbox" checked={byCustomer} onChange={(e) => setByCustomer(e.target.checked)} className="h-4 w-4 accent-[#f15a24]" />
           One row per customer
         </label>
@@ -215,13 +220,17 @@ function LeadsContent() {
         </div>
       )}
 
-      <div className="overflow-hidden rounded-2xl border border-[#e7e9ed] bg-white shadow-[0_2px_8px_rgba(24,28,40,0.025)]">
-        {loading ? (
+      <div className="relative overflow-hidden rounded-2xl border border-[#e7e9ed] bg-white shadow-[0_2px_8px_rgba(24,28,40,0.025)]">
+        {/* Keeps the current rows on screen while the next page loads. */}
+        {loading && leads.length > 0 && (
+          <div className="absolute inset-x-0 top-0 z-20 h-0.5 overflow-hidden bg-[#f15a24]/15"><div className="h-full w-1/3 animate-pulse bg-[#f15a24]" /></div>
+        )}
+        {loading && leads.length === 0 ? (
           <div className="flex items-center justify-center py-16 text-[#9096a2]"><Loader2 size={20} className="animate-spin text-[#f15a24]" /></div>
         ) : leads.length === 0 ? (
           <div className="py-16 text-center text-sm text-[#858b97]">No leads found</div>
         ) : (
-          <>
+          <div className={loading ? "opacity-60 transition-opacity" : "transition-opacity"}>
           {/* Phones get a card list; the wide table starts at tablet width. */}
           <ul className="divide-y divide-[#eff0f3] md:hidden">
             {leads.map((l, i) => {
@@ -239,7 +248,7 @@ function LeadsContent() {
                           <p className="mt-0.5 font-mono text-[11px] text-[#9297a2]">
                             {l.leadCode} · {new Date(l.createdAt).toLocaleDateString("en-IN")}
                           </p>
-                          <ViewAllButton lead={l} onOpen={setViewingCustomer} />
+                          {byCustomer && <ViewAllButton lead={l} onOpen={setViewingCustomer} />}
                         </div>
                       </div>
                       <span className="shrink-0 whitespace-nowrap rounded-full px-2.5 py-1 text-[11px] font-bold" style={{ backgroundColor: badge.bg, color: badge.text }}>
@@ -275,19 +284,19 @@ function LeadsContent() {
               );
             })}
           </ul>
-          <div className="table-scroll hidden max-h-[60dvh] min-h-[280px] overflow-auto md:block">
-            <table className="w-full min-w-[900px] text-sm">
-              <thead className="sticky top-0 z-10">
-                <tr className="border-b border-[#e8e9ed] bg-[#f7f8fa] text-left text-[10px] font-bold uppercase tracking-[0.14em] text-[#818794]">
-                  <th className="w-20 px-4 py-3">S.No</th>
-                  <th className="px-4 py-3">Lead</th>
-                  <th className="px-4 py-3">Mobile</th>
-                  <th className="px-4 py-3">Source</th>
-                  <th className="px-4 py-3">Lead Type</th>
-                  <th className="px-4 py-3">Assigned To</th>
-                  <th className="px-4 py-3">Status</th>
-                  <th className="px-4 py-3">Created</th>
-                  {canManageTypes && <th className="px-4 py-3">Action</th>}
+          <div className="table-scroll hidden overflow-x-auto md:block">
+            <table className="w-full min-w-[720px] text-sm">
+              <thead>
+                <tr className="whitespace-nowrap border-b border-[#e8e9ed] bg-[#f7f8fa] text-left text-[10px] font-bold uppercase tracking-[0.14em] text-[#818794]">
+                  <th className="w-12 px-2.5 py-3">S.No</th>
+                  <th className="px-2.5 py-3">Lead</th>
+                  {byCustomer && <th className="px-2.5 py-3">Leads</th>}
+                  <th className="px-2.5 py-3">Mobile</th>
+                  <th className="px-2.5 py-3">Source / Type</th>
+                  <th className="px-2.5 py-3">Assigned To</th>
+                  <th className="px-2.5 py-3">Status</th>
+                  <th className="hidden px-2.5 py-3 min-[1400px]:table-cell">Created</th>
+                  {canManageTypes && <th className="px-2.5 py-3">Action</th>}
                 </tr>
               </thead>
               <tbody>
@@ -296,27 +305,40 @@ function LeadsContent() {
                   return (
                     <tr key={l._id} onClick={() => router.push(`/leads/${l._id}`)}
                       className={`cursor-pointer border-b border-[#eff0f3] transition-colors hover:bg-[#fff5ef] ${i % 2 === 1 ? "bg-[#fafbfc]" : "bg-white"}`}>
-                      <td className="px-4 py-3"><span className="serial-number">{(page - 1) * PAGE_SIZE + i + 1}</span></td>
-                      <td className="px-4 py-3">
-                        <p className="font-bold text-[#262a34]">{l.name}</p>
-                        <p className="mt-0.5 font-mono text-[11px] text-[#9297a2]">{l.leadCode}</p>
-                        <ViewAllButton lead={l} onOpen={setViewingCustomer} />
+                      <td className="px-2.5 py-2.5"><span className="serial-number">{(page - 1) * PAGE_SIZE + i + 1}</span></td>
+                      <td className="px-2.5 py-2.5">
+                        <p className="max-w-[150px] truncate font-bold text-[#262a34] min-[1400px]:max-w-[220px]" title={l.name}>{l.name}</p>
+                        <p className="font-mono text-[11px] text-[#9297a2]">{l.leadCode}</p>
                       </td>
-                      <td className="px-4 py-3 text-[#4A4A6A]">{l.mobile}</td>
-                      <td className="px-4 py-3 text-[#4A4A6A] text-xs">{l.source}</td>
-                      <td className="px-4 py-3">
+                      {byCustomer && (
+                        <td className="px-2.5 py-2.5">
+                          {(l.customerLeadCount || 1) > 1
+                            ? <ViewAllButton lead={l} onOpen={setViewingCustomer} />
+                            : <span className="text-xs text-[#9ca1ab]">1</span>}
+                        </td>
+                      )}
+                      <td className="whitespace-nowrap px-2.5 py-2.5 font-medium tabular-nums text-[#363b47]">{l.mobile}</td>
+                      <td className="whitespace-nowrap px-2.5 py-2.5 text-xs">
+                        <p className="text-[#4A4A6A]">{l.source}</p>
                         {/* Read-only here; it's changed from the lead's own page. */}
                         {l.leadType
-                          ? <span className="text-xs font-semibold text-[#363b47]">{l.leadType}</span>
-                          : <span className="text-xs text-[#b3b7c0]">Not set</span>}
+                          ? <p className="mt-0.5 font-semibold text-[#c24714]">{l.leadType}</p>
+                          : <p className="mt-0.5 text-[#b3b7c0]">Type not set</p>}
                       </td>
-                      <td className="px-4 py-3 text-[#4A4A6A] text-xs">{l.assignedTo?.name || "Unassigned"}</td>
-                      <td className="px-4 py-3">
-                        <span className="text-xs font-bold px-2 py-0.5 rounded-full" style={{ backgroundColor: badge.bg, color: badge.text }}>{l.status}</span>
+                      <td className="max-w-[120px] px-2.5 py-2.5 text-xs leading-snug text-[#4A4A6A]">{l.assignedTo?.name || "Unassigned"}</td>
+                      <td className="px-2.5 py-2.5">
+                        <span className="whitespace-nowrap rounded-full px-2.5 py-1 text-[11px] font-bold" style={{ backgroundColor: badge.bg, color: badge.text }}>{l.status}</span>
+                        {l.booking?.bookingId && (
+                          <p className="mt-1.5 whitespace-nowrap text-[11px] font-semibold text-[#1f7a43]" title={l.booking.bookingId}>
+                            Booked {l.booking.daysAfterEnquiry ? `after ${l.booking.daysAfterEnquiry}d` : "same day"}
+                          </p>
+                        )}
+                        {/* The Created column is hidden on narrower screens; the date sits under the status. */}
+                        <p className="mt-1.5 text-[11px] text-[#9090A8] min-[1400px]:hidden">{new Date(l.createdAt).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "2-digit" })}</p>
                       </td>
-                      <td className="px-4 py-3 text-[#9090A8] text-xs">{new Date(l.createdAt).toLocaleDateString("en-IN")}</td>
+                      <td className="hidden whitespace-nowrap px-2.5 py-2.5 text-[#9090A8] text-xs min-[1400px]:table-cell">{new Date(l.createdAt).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "2-digit" })}</td>
                       {canManageTypes && (
-                        <td className="px-4 py-3">
+                        <td className="px-2.5 py-2.5">
                           <button type="button" onClick={(e) => { e.stopPropagation(); setDeleting(l); }} aria-label={`Delete ${l.name}`} title="Delete lead"
                             className="grid h-8 w-8 place-items-center rounded-lg text-[#d64a42] transition hover:bg-[#fdeeee]"><Trash2 size={15} /></button>
                         </td>
@@ -327,17 +349,10 @@ function LeadsContent() {
               </tbody>
             </table>
           </div>
-          </>
+          </div>
         )}
+        <Pagination page={page} pages={pages} total={total} pageSize={PAGE_SIZE} onChange={setPage} label={byCustomer ? "customers" : "leads"} />
       </div>
-
-      {pages > 1 && (
-        <div className="flex items-center justify-center gap-3 text-sm">
-          <button disabled={page <= 1} onClick={() => setPage((p) => p - 1)} className="rounded-xl border border-[#e1e3e8] bg-white px-3.5 py-2 font-semibold text-[#555b68] transition hover:border-[#f15a24]/50 disabled:opacity-40">Previous</button>
-          <span className="text-xs font-semibold text-[#747987]">Page {page} of {pages}</span>
-          <button disabled={page >= pages} onClick={() => setPage((p) => p + 1)} className="rounded-xl border border-[#e1e3e8] bg-white px-3.5 py-2 font-semibold text-[#555b68] transition hover:border-[#f15a24]/50 disabled:opacity-40">Next</button>
-        </div>
-      )}
 
       {showCreate && (
         <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center px-4 overflow-y-auto py-8">
@@ -432,8 +447,12 @@ function ViewAllButton({ lead, onOpen }: { lead: LeadRow; onOpen: (c: { mobile: 
     <button type="button"
       onClick={(e) => { e.stopPropagation(); onOpen({ mobile: lead.mobile, name: lead.name }); }}
       onKeyDown={(e) => e.stopPropagation()}
-      className="mt-1.5 inline-flex items-center gap-1 rounded-full border border-[#f15a24]/30 bg-[#fff1e9] px-2.5 py-0.5 text-[11px] font-bold text-[#db4d16] transition hover:bg-[#ffe4d6]">
-      View all ({lead.customerLeadCount})
+      title={`See all ${lead.customerLeadCount} leads from this customer`}
+      aria-label={`View all ${lead.customerLeadCount} leads`}
+      className="mt-1 inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-[#f15a24]/30 bg-[#fff1e9] px-2.5 py-1 text-[11px] font-bold text-[#db4d16] transition hover:bg-[#ffe4d6] md:mt-0">
+      {/* Count only on narrower desktops, so the table fits without scrolling sideways. */}
+      <Layers size={12} /> <span className="md:hidden min-[1400px]:inline">View all ({lead.customerLeadCount})</span>
+      <span className="hidden md:inline min-[1400px]:hidden">{lead.customerLeadCount}</span>
     </button>
   );
 }

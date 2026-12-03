@@ -21,7 +21,12 @@ export const STATUS_COLORS: Record<string, { bg: string; text: string }> = {
   "Assigned": { bg: "#EDE9FE", text: "#5B21B6" },
   "Contacted": { bg: "#FEF3C7", text: "#92400E" },
   "Interested": { bg: "#D1FAE5", text: "#065F46" },
-  "Booking Confirmed": { bg: "#D1FAE5", text: "#065F46" },
+  "Follow-up": { bg: "#E0F2FE", text: "#075985" },
+  "Quotation Sent": { bg: "#FCE7F3", text: "#9D174D" },
+  "Booking Confirmed": { bg: "#BBF7D0", text: "#14532D" },
+  "No Response": { bg: "#F1F2F5", text: "#4B5563" },
+  "Not Interested": { bg: "#FFE4E6", text: "#9F1239" },
+  "Price Issue": { bg: "#FFEDD5", text: "#9A3412" },
   "Lost": { bg: "#FEE2E2", text: "#991B1B" },
 };
 export const defaultBadge = { bg: "#F1F2F7", text: "#4A4A6A" };

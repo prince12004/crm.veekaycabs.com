@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { Archive, CalendarX, Loader2, Plus, RotateCcw, Search, Trash2, Undo2, X } from "lucide-react";
 import ConfirmDialog from "@/components/ConfirmDialog";
+import Pagination from "@/components/Pagination";
 import { rememberListUrl } from "@/lib/listState";
 import toast from "react-hot-toast";
 import { leadsApi, leadTypesApi } from "@/lib/api";
@@ -185,16 +186,16 @@ function LostLeadsContent() {
         </button>
       </div>
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+      <div className="grid grid-cols-3 gap-2.5 sm:gap-4">
         {tiles.map(({ label, value, icon: Icon, color }) => (
-          <div key={label} className="rounded-2xl border border-[#e7e9ed] bg-white p-5 shadow-[0_2px_8px_rgba(24,28,40,0.025)]">
-            <div className="flex items-start justify-between">
-              <p className="text-xs font-bold text-[#777d89]">{label}</p>
-              <span className="grid h-9 w-9 place-items-center rounded-xl" style={{ background: `${color}14` }}>
+          <div key={label} className="rounded-2xl border border-[#e7e9ed] bg-white p-3 shadow-[0_2px_8px_rgba(24,28,40,0.025)] sm:p-5">
+            <div className="flex items-start justify-between gap-2">
+              <p className="text-[11px] font-bold leading-tight text-[#777d89] sm:text-xs">{label}</p>
+              <span className="hidden h-9 w-9 shrink-0 place-items-center rounded-xl sm:grid" style={{ background: `${color}14` }}>
                 <Icon size={17} style={{ color }} />
               </span>
             </div>
-            <p className="mt-4 text-3xl font-black tracking-tight text-[#20232d]">{value ?? "—"}</p>
+            <p className="mt-2 text-2xl font-black tracking-tight text-[#20232d] sm:mt-4 sm:text-3xl">{value ?? "—"}</p>
           </div>
         ))}
       </div>
@@ -217,41 +218,69 @@ function LostLeadsContent() {
       </div>
 
       <div className="overflow-hidden rounded-2xl border border-[#e7e9ed] bg-white shadow-[0_2px_8px_rgba(24,28,40,0.025)]">
-        {loading ? (
+        {loading && leads.length === 0 ? (
           <div className="flex items-center justify-center py-16"><Loader2 size={20} className="animate-spin text-[#f15a24]" /></div>
         ) : leads.length === 0 ? (
           <div className="py-16 text-center text-sm text-[#858b97]">No lost leads found</div>
         ) : (
-          <div className="table-scroll max-h-[60dvh] min-h-[240px] overflow-auto">
-            <table className="w-full min-w-[960px] text-sm">
-              <thead className="sticky top-0 z-10">
-                <tr className="border-b border-[#e8e9ed] bg-[#f7f8fa] text-left text-[10px] font-bold uppercase tracking-[0.14em] text-[#818794]">
-                  <th className="w-20 px-4 py-3">S.No</th>
-                  <th className="px-4 py-3">Lead</th>
-                  <th className="px-4 py-3">Mobile</th>
-                  <th className="px-4 py-3">Source</th>
-                  <th className="px-4 py-3">Lead Type</th>
-                  <th className="px-4 py-3">Reason</th>
-                  <th className="px-4 py-3">Lost On</th>
-                  <th className="px-4 py-3">Lost By</th>
-                  <th className="px-4 py-3">Action</th>
+          <div className={loading ? "opacity-60 transition-opacity" : "transition-opacity"}>
+          {/* Phones get cards; the wide table starts at tablet width. */}
+          <ul className="divide-y divide-[#eff0f3] md:hidden">
+            {leads.map((l, i) => (
+              <li key={l._id} className="px-4 py-4">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex min-w-0 items-start gap-3">
+                    <span className="serial-number mt-0.5 shrink-0">{(page - 1) * PAGE_SIZE + i + 1}</span>
+                    <div className="min-w-0">
+                      <Link href={`/leads/${l._id}`} className="block truncate font-bold text-[#262a34]">{l.name}</Link>
+                      <p className="mt-0.5 font-mono text-[11px] text-[#9297a2]">{l.leadCode} · lost {new Date(l.lostAt).toLocaleDateString("en-IN")}</p>
+                    </div>
+                  </div>
+                  <a href={`tel:${l.mobile}`} className="shrink-0 text-xs font-semibold text-[#363b47]">{l.mobile}</a>
+                </div>
+                {l.reason && <p className="mt-2 pl-11 text-xs text-[#4A4A6A]">Reason: {l.reason}</p>}
+                <div className="mt-3 flex items-center justify-between gap-2 pl-11">
+                  <span className="truncate text-[11px] text-[#9297a2]">{l.source}{l.leadType ? ` · ${l.leadType}` : ""} · by {l.lostBy || l.assignedTo?.name || "—"}</span>
+                  <div className="flex shrink-0 items-center gap-1">
+                    <button onClick={() => openModal({ type: "restore", lead: l })}
+                      className="inline-flex items-center gap-1 rounded-lg border border-[#e1e3e8] px-2.5 py-1.5 text-xs font-bold text-[#4d5360]"><RotateCcw size={12} /> Restore</button>
+                    <button onClick={() => setDeleting(l)} aria-label={`Delete ${l.name}`} className="grid h-8 w-8 place-items-center rounded-lg text-[#d64a42] hover:bg-[#fdeeee]"><Trash2 size={15} /></button>
+                  </div>
+                </div>
+              </li>
+            ))}
+          </ul>
+          <div className="table-scroll hidden overflow-x-auto md:block">
+            <table className="w-full min-w-[820px] text-sm">
+              <thead>
+                <tr className="whitespace-nowrap border-b border-[#e8e9ed] bg-[#f7f8fa] text-left text-[10px] font-bold uppercase tracking-[0.14em] text-[#818794]">
+                  <th className="w-16 px-2.5 py-3">S.No</th>
+                  <th className="px-2.5 py-3">Lead</th>
+                  <th className="px-2.5 py-3">Mobile</th>
+                  <th className="px-2.5 py-3">Source / Type</th>
+                  <th className="px-2.5 py-3">Reason</th>
+                  <th className="px-2.5 py-3">Lost On</th>
+                  <th className="px-2.5 py-3">Lost By</th>
+                  <th className="px-2.5 py-3">Action</th>
                 </tr>
               </thead>
               <tbody>
                 {leads.map((l, i) => (
                   <tr key={l._id} className={`border-b border-[#eff0f3] ${i % 2 === 1 ? "bg-[#fafbfc]" : "bg-white"}`}>
-                    <td className="px-4 py-3"><span className="serial-number">{(page - 1) * PAGE_SIZE + i + 1}</span></td>
-                    <td className="px-4 py-3">
-                      <Link href={`/leads/${l._id}`} className="font-bold text-[#262a34] hover:text-[#dc4e1b] hover:underline">{l.name}</Link>
+                    <td className="px-2.5 py-3"><span className="serial-number">{(page - 1) * PAGE_SIZE + i + 1}</span></td>
+                    <td className="px-2.5 py-3">
+                      <Link href={`/leads/${l._id}`} className="block max-w-[200px] truncate font-bold text-[#262a34] hover:text-[#dc4e1b] hover:underline" title={l.name}>{l.name}</Link>
                       <p className="mt-0.5 font-mono text-[11px] text-[#9297a2]">{l.leadCode}</p>
                     </td>
-                    <td className="px-4 py-3 text-[#4A4A6A]">{l.mobile}</td>
-                    <td className="px-4 py-3 text-xs text-[#4A4A6A]">{l.source}</td>
-                    <td className="px-4 py-3 text-xs text-[#4A4A6A]">{l.leadType || "—"}</td>
-                    <td className="max-w-[240px] px-4 py-3 text-xs text-[#4A4A6A]">{l.reason || "—"}</td>
-                    <td className="whitespace-nowrap px-4 py-3 text-xs text-[#9090A8]">{new Date(l.lostAt).toLocaleDateString("en-IN")}</td>
-                    <td className="px-4 py-3 text-xs text-[#4A4A6A]">{l.lostBy || l.assignedTo?.name || "—"}</td>
-                    <td className="px-4 py-3">
+                    <td className="whitespace-nowrap px-2.5 py-3 tabular-nums text-[#4A4A6A]">{l.mobile}</td>
+                    <td className="whitespace-nowrap px-2.5 py-3 text-xs">
+                      <p className="text-[#4A4A6A]">{l.source}</p>
+                      {l.leadType ? <p className="mt-0.5 font-semibold text-[#c24714]">{l.leadType}</p> : <p className="mt-0.5 text-[#b3b7c0]">Type not set</p>}
+                    </td>
+                    <td className="max-w-[180px] px-2.5 py-3 text-xs text-[#4A4A6A]">{l.reason || "—"}</td>
+                    <td className="whitespace-nowrap px-2.5 py-3 text-xs text-[#9090A8]">{new Date(l.lostAt).toLocaleDateString("en-IN")}</td>
+                    <td className="whitespace-nowrap px-2.5 py-3 text-xs text-[#4A4A6A]">{l.lostBy || l.assignedTo?.name || "—"}</td>
+                    <td className="whitespace-nowrap px-2.5 py-3">
                       <button onClick={() => openModal({ type: "restore", lead: l })}
                         className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-[#e1e3e8] px-2.5 py-1.5 text-xs font-bold text-[#4d5360] transition hover:border-[#f15a24]/50 hover:text-[#dc4e1b]">
                         <RotateCcw size={13} /> Restore
@@ -266,16 +295,10 @@ function LostLeadsContent() {
               </tbody>
             </table>
           </div>
+          </div>
         )}
+        <Pagination page={page} pages={pages} total={total} pageSize={PAGE_SIZE} onChange={setPage} label="lost leads" />
       </div>
-
-      {pages > 1 && (
-        <div className="flex items-center justify-center gap-3 text-sm">
-          <button disabled={page <= 1} onClick={() => setPage((p) => p - 1)} className="rounded-xl border border-[#e1e3e8] bg-white px-3.5 py-2 font-semibold text-[#555b68] transition hover:border-[#f15a24]/50 disabled:opacity-40">Previous</button>
-          <span className="text-xs font-semibold text-[#747987]">Page {page} of {pages} · {total} leads</span>
-          <button disabled={page >= pages} onClick={() => setPage((p) => p + 1)} className="rounded-xl border border-[#e1e3e8] bg-white px-3.5 py-2 font-semibold text-[#555b68] transition hover:border-[#f15a24]/50 disabled:opacity-40">Next</button>
-        </div>
-      )}
 
       {deleting && (
         <ConfirmDialog

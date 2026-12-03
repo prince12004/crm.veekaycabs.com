@@ -75,18 +75,19 @@ export default function DashboardPage() {
           <h2 className="text-base font-extrabold text-[#252833]">Lead performance</h2>
           <p className="mt-1 text-xs text-[#858b97]">Current activity across your CRM</p>
         </div>
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
           {tiles.map(({ label, value, icon: Icon, color, href }) => (
-            <Link key={label} href={href} className="group block rounded-2xl outline-none focus-visible:ring-4 focus-visible:ring-[#f15a24]/20 border border-[#e7e9ed] bg-white p-5 shadow-[0_2px_8px_rgba(24,28,40,0.025)] transition hover:-translate-y-0.5 hover:border-[#f15a24]/35 hover:shadow-[0_12px_28px_rgba(24,28,40,0.07)]">
-              <div className="flex items-start justify-between">
+            <Link key={label} href={href} className="group block rounded-2xl outline-none focus-visible:ring-4 focus-visible:ring-[#f15a24]/20 border border-[#e7e9ed] bg-white p-4 shadow-[0_2px_8px_rgba(24,28,40,0.025)] transition hover:-translate-y-0.5 hover:border-[#f15a24]/35 hover:shadow-[0_12px_28px_rgba(24,28,40,0.07)] sm:p-5">
+              <div className="flex items-start justify-between gap-2">
                 <p className="text-xs font-bold text-[#777d89]">{label}</p>
-                <span className="grid h-9 w-9 place-items-center rounded-xl" style={{ background: `${color}14` }}>
+                <span className="grid h-8 w-8 shrink-0 place-items-center rounded-xl sm:h-9 sm:w-9" style={{ background: `${color}14` }}>
                   <Icon size={17} style={{ color }} />
                 </span>
               </div>
-              <p className="mt-4 text-3xl font-black tracking-tight text-[#20232d]">{value ?? "—"}</p>
+              <p className="mt-3 text-2xl font-black tracking-tight text-[#20232d] sm:mt-4 sm:text-3xl">{value ?? "—"}</p>
+              {/* Share of all leads, so the bars can be compared at a glance. */}
               <div className="mt-3 h-1 w-full overflow-hidden rounded-full bg-[#f0f1f3]">
-                <div className="h-full w-1/3 rounded-full" style={{ backgroundColor: color }} />
+                <div className="h-full rounded-full transition-all" style={{ backgroundColor: color, width: `${stats?.total ? Math.min(100, Math.round(((value ?? 0) / stats.total) * 100)) : 0}%` }} />
               </div>
               <p className="mt-3 flex items-center gap-1 text-[11px] font-bold text-[#9096a2] transition group-hover:text-[#dc4e1b]">
                 View <ArrowUpRight size={12} />

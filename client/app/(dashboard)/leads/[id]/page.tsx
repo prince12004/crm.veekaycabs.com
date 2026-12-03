@@ -159,6 +159,18 @@ export default function LeadDetailPage() {
         </div>
       )}
 
+      {lead.booking?.bookingId && (
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-2xl border border-[#bbe5c8] bg-[#effaf3] px-5 py-3 text-sm text-[#1f6b3a]">
+          <span className="font-bold">Booked on the website · {lead.booking.bookingId}</span>
+          <span>
+            {new Date(lead.booking.bookedAt).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}
+            {" · "}{lead.booking.daysAfterEnquiry === 0 ? "same day as the enquiry" : `${lead.booking.daysAfterEnquiry} ${lead.booking.daysAfterEnquiry === 1 ? "day" : "days"} after the enquiry`}
+            {lead.booking.amount ? ` · ₹${Number(lead.booking.amount).toLocaleString("en-IN")}` : ""}
+            {lead.booking.status === "cancelled" ? " · booking since cancelled" : ""}
+          </span>
+        </div>
+      )}
+
       <div className="bg-white rounded-2xl border border-[#E4E5EF] p-5 flex flex-wrap items-center justify-between gap-4">
         <div>
           <p className="text-[#9090A8] text-xs font-mono">{lead.leadCode}</p>
@@ -207,7 +219,7 @@ export default function LeadDetailPage() {
                   value={lead.leadType}
                   types={leadTypes}
                   onSaved={(leadType) => setLead((l: any) => ({ ...l, leadType }))}
-                  className="-ml-2 mt-0.5 w-full max-w-[220px] rounded-lg border border-[#E4E5EF] bg-white px-2 py-1 text-sm font-semibold text-[#0F0F1A] outline-none focus:border-[#E8540A]"
+                  className="mt-1 w-full max-w-[240px] rounded-lg border border-[#E4E5EF] bg-white px-2 py-1 text-sm font-semibold text-[#0F0F1A] outline-none focus:border-[#E8540A]"
                 />
               </div>
               {(lead.utm?.campaign || lead.utm?.term) && (

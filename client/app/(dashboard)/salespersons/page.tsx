@@ -100,7 +100,36 @@ export default function SalespersonsPage() {
         {loading ? (
           <div className="flex items-center justify-center py-16 text-[#9096a2]"><Loader2 size={20} className="animate-spin text-[#f15a24]" /></div>
         ) : (
-          <div className="table-scroll max-h-[60dvh] overflow-auto">
+          <>
+          {/* Phones get cards; the table starts at tablet width. */}
+          <ul className="divide-y divide-[#eff0f3] md:hidden">
+            {users.map((u, i) => (
+              <li key={u._id} className="px-4 py-4">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex min-w-0 items-start gap-3">
+                    <span className="serial-number mt-0.5 shrink-0">{i + 1}</span>
+                    <div className="min-w-0">
+                      <p className="truncate font-bold text-[#262a34]">{u.name}</p>
+                      <p className="truncate text-xs text-[#777d89]">{u.email}</p>
+                      <p className="mt-1 text-[11px] capitalize text-[#9297a2]">{u.role.replace("_", " ")} · {u.openLeadCount} open leads</p>
+                    </div>
+                  </div>
+                  <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-bold ${u.isActive ? "bg-[#D1FAE5] text-[#065F46]" : "bg-[#FEE2E2] text-[#991B1B]"}`}>
+                    {u.isActive ? "Active" : "Inactive"}
+                  </span>
+                </div>
+                <div className="mt-3 flex flex-wrap gap-2 pl-11">
+                  <button onClick={() => openReset(u)} className="inline-flex items-center gap-1 rounded-lg border border-[#e1e3e8] px-2.5 py-1.5 text-xs font-semibold text-[#4A4A6A]">
+                    <KeyRound size={13} /> Reset password
+                  </button>
+                  <button onClick={() => handleToggle(u._id)} className="inline-flex items-center gap-1 rounded-lg border border-[#e1e3e8] px-2.5 py-1.5 text-xs font-semibold text-[#4A4A6A]">
+                    <Power size={13} /> {u.isActive ? "Deactivate" : "Activate"}
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+          <div className="table-scroll hidden overflow-x-auto md:block">
           <table className="w-full min-w-[760px] text-sm">
             <thead>
               <tr className="sticky top-0 z-10 border-b border-[#e8e9ed] bg-[#f7f8fa] text-left text-[10px] font-bold uppercase tracking-[0.14em] text-[#818794]">
@@ -141,6 +170,7 @@ export default function SalespersonsPage() {
             </tbody>
           </table>
           </div>
+          </>
         )}
       </div>
 
