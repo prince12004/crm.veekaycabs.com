@@ -68,7 +68,7 @@ export default function PresenceTracker() {
       <div role="alertdialog" aria-labelledby="idle-title" className="w-full max-w-sm rounded-2xl bg-white p-6 text-center shadow-2xl">
         <h3 id="idle-title" className="text-lg font-black text-[#191b23]">Are you still there?</h3>
         <p className="mt-2 text-sm leading-6 text-[#747987]">
-          You&apos;ll be signed out in <span className="font-bold text-[#dc4e1b]">{secondsLeft}s</span> and your uncontacted leads will go to an available teammate.
+          You&apos;ll be signed out in <span className="font-bold text-[#dc4e1b]">{secondsLeft}s</span> and will stop receiving new leads. Your current leads stay with you.
         </p>
         <button
           onClick={() => { localStorage.setItem(ACTIVITY_KEY, String(Date.now())); setSecondsLeft(null); }}

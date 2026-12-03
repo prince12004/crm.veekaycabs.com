@@ -31,6 +31,8 @@ interface LeadRow {
   assignedTo?: { name: string } | null;
   // Set when the list is grouped by customer.
   customerLeadCount?: number;
+  // When the customer last got in touch again about this lead.
+  lastEnquiryAt?: string;
   // Set when the customer booked on the website after this enquiry.
   booking?: { bookingId?: string; daysAfterEnquiry?: number };
 }
@@ -265,6 +267,11 @@ function LeadsContent() {
                           <p className="mt-0.5 font-mono text-[11px] text-[#9297a2]">
                             {l.leadCode} · {new Date(l.createdAt).toLocaleDateString("en-IN")}
                           </p>
+                          {l.lastEnquiryAt && (
+                            <p className="mt-0.5 text-[11px] font-semibold text-[#c24714]">
+                              Called again {new Date(l.lastEnquiryAt).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}
+                            </p>
+                          )}
                           {byCustomer && <ViewAllButton lead={l} onOpen={setViewingCustomer} />}
                         </div>
                       </div>
@@ -345,6 +352,11 @@ function LeadsContent() {
                       <td className="max-w-[120px] px-2.5 py-2.5 text-xs leading-snug text-[#4A4A6A]">{l.assignedTo?.name || "Unassigned"}</td>
                       <td className="px-2.5 py-2.5">
                         <span className="whitespace-nowrap rounded-full px-2.5 py-1 text-[11px] font-bold" style={{ backgroundColor: badge.bg, color: badge.text }}>{l.status}</span>
+                        {l.lastEnquiryAt && (
+                          <p className="mt-1.5 whitespace-nowrap text-[11px] font-semibold text-[#c24714]">
+                            Called again {new Date(l.lastEnquiryAt).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}
+                          </p>
+                        )}
                         {l.booking?.bookingId && (
                           <p className="mt-1.5 whitespace-nowrap text-[11px] font-semibold text-[#1f7a43]" title={l.booking.bookingId}>
                             Booked {l.booking.daysAfterEnquiry ? `after ${l.booking.daysAfterEnquiry}d` : "same day"}
