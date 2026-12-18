@@ -2,13 +2,14 @@
 
 import { useEffect, useState, useCallback } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { ArrowLeft, Phone, MessageCircle, StickyNote, Loader2, Clock, User as UserIcon, Trash2 } from "lucide-react";
+import { ArrowLeft, Phone, MessageCircle, StickyNote, Loader2, Clock, User as UserIcon, Trash2, Archive } from "lucide-react";
 import toast from "react-hot-toast";
 import { leadsApi, leadTypesApi, usersApi } from "@/lib/api";
 import { getCrmUser } from "@/lib/auth";
 import { ACTIVE_STATUSES, REASON_REQUIRED, SUPER_ADMIN_REVIEW } from "@/lib/leadOptions";
 import LeadTypeSelect from "@/components/LeadTypeSelect";
 import ConfirmDialog from "@/components/ConfirmDialog";
+import MarkLostDialog from "@/components/MarkLostDialog";
 import { lastList } from "@/lib/listState";
 
 interface SalespersonOption { _id: string; name: string; isActive: boolean; role: string; }
@@ -28,6 +29,8 @@ export default function LeadDetailPage() {
   const [savingStatus, setSavingStatus] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [deleteBusy, setDeleteBusy] = useState(false);
+  const [confirmingLost, setConfirmingLost] = useState(false);
+  const [loseBusy, setLoseBusy] = useState(false);
   // Where "Back" goes: the list (with its page, search and filters) this lead was opened from.
   const [back, setBack] = useState({ url: "/leads", label: "Back to Leads" });
   useEffect(() => { setBack(lastList()); }, []);
@@ -88,6 +91,20 @@ export default function LeadDetailPage() {
       toast.error(err?.response?.data?.message || "Failed to update status");
     } finally {
       setSavingStatus(false);
+    }
+  };
+
+  const handleMarkLost = async (reason: string) => {
+    setLoseBusy(true);
+    try {
+      await leadsApi.markLost(id, reason);
+      toast.success("Lead marked Lost");
+      setConfirmingLost(false);
+      load();
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || "Failed to mark lead as lost");
+    } finally {
+      setLoseBusy(false);
     }
   };
 
@@ -187,6 +204,11 @@ export default function LeadDetailPage() {
             className="border-[1.5px] border-[#E4E5EF] focus:border-[#E8540A] rounded-xl px-3 py-2 text-sm font-semibold outline-none bg-white">
             {statusOptions.map((s) => <option key={s} value={s} disabled={!ACTIVE_STATUSES.includes(s)}>{s}</option>)}
           </select>
+          {user?.role === "super_admin" && !isLost && (
+            <button onClick={() => setConfirmingLost(true)} className="flex items-center gap-1.5 rounded-xl border-[1.5px] border-[#f0d9b5] px-3 py-2 text-sm font-semibold text-[#c27a1b] transition hover:bg-[#fff3e6]">
+              <Archive size={14} /> Mark Lost
+            </button>
+          )}
           {user?.role === "super_admin" && (
             <button onClick={() => setConfirmingDelete(true)} className="flex items-center gap-1.5 rounded-xl border-[1.5px] border-[#f5c2c2] px-3 py-2 text-sm font-semibold text-[#d64a42] transition hover:bg-[#fdeeee]">
               <Trash2 size={14} /> Delete
@@ -194,6 +216,10 @@ export default function LeadDetailPage() {
           )}
         </div>
       </div>
+
+      {confirmingLost && (
+        <MarkLostDialog name={lead.name} leadCode={lead.leadCode} busy={loseBusy} onConfirm={handleMarkLost} onCancel={() => setConfirmingLost(false)} />
+      )}
 
       {confirmingDelete && (
         <ConfirmDialog

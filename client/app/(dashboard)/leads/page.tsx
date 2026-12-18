@@ -3,8 +3,9 @@
 import { Suspense, useEffect, useRef, useState, useCallback } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
 import Link from "next/link";
-import { Plus, Search, X, Loader2, Tags, Phone, ChevronRight, UserRound, Trash2, Layers } from "lucide-react";
+import { Plus, Search, X, Loader2, Tags, Phone, ChevronRight, UserRound, Trash2, Layers, Archive } from "lucide-react";
 import ConfirmDialog from "@/components/ConfirmDialog";
+import MarkLostDialog from "@/components/MarkLostDialog";
 import Pagination from "@/components/Pagination";
 import CustomerLeadsModal from "@/components/CustomerLeadsModal";
 import { rememberListUrl } from "@/lib/listState";
@@ -64,6 +65,8 @@ function LeadsContent() {
   const [canManageTypes, setCanManageTypes] = useState(false);
   const [page, setPage] = useState(Math.max(parseInt(searchParams.get("page") || "1") || 1, 1));
   const [deleting, setDeleting] = useState<LeadRow | null>(null);
+  const [losing, setLosing] = useState<LeadRow | null>(null);
+  const [loseBusy, setLoseBusy] = useState(false);
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [pages, setPages] = useState(1);
   const [total, setTotal] = useState(0);
@@ -147,6 +150,23 @@ function LeadsContent() {
       toast.error(err?.response?.data?.message || "Failed to delete lead");
     } finally {
       setDeleteBusy(false);
+    }
+  };
+
+  const confirmLost = async (reason: string) => {
+    if (!losing) return;
+    setLoseBusy(true);
+    try {
+      await leadsApi.markLost(losing._id, reason);
+      toast.success(`${losing.name} marked Lost`);
+      setLosing(null);
+      // The lead leaves this list; step back a page if that was its last one.
+      if (leads.length === 1 && page > 1) setPage((p) => p - 1);
+      else load();
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || "Failed to mark lead as lost");
+    } finally {
+      setLoseBusy(false);
     }
   };
 
@@ -287,8 +307,12 @@ function LeadsContent() {
                       </a>
                       <div className="flex shrink-0 items-center gap-1">
                         {canManageTypes && (
-                          <button type="button" onClick={(e) => { e.stopPropagation(); setDeleting(l); }} onKeyDown={(e) => e.stopPropagation()} aria-label={`Delete ${l.name}`}
-                            className="grid h-8 w-8 place-items-center rounded-lg text-[#d64a42] hover:bg-[#fdeeee]"><Trash2 size={15} /></button>
+                          <>
+                            <button type="button" onClick={(e) => { e.stopPropagation(); setLosing(l); }} onKeyDown={(e) => e.stopPropagation()} aria-label={`Mark ${l.name} as Lost`}
+                              className="grid h-8 w-8 place-items-center rounded-lg text-[#c27a1b] hover:bg-[#fff3e6]"><Archive size={15} /></button>
+                            <button type="button" onClick={(e) => { e.stopPropagation(); setDeleting(l); }} onKeyDown={(e) => e.stopPropagation()} aria-label={`Delete ${l.name}`}
+                              className="grid h-8 w-8 place-items-center rounded-lg text-[#d64a42] hover:bg-[#fdeeee]"><Trash2 size={15} /></button>
+                          </>
                         )}
                         <ChevronRight size={18} className="text-[#b3b7c0]" />
                       </div>
@@ -368,8 +392,12 @@ function LeadsContent() {
                       <td className="hidden whitespace-nowrap px-2.5 py-2.5 text-[#9090A8] text-xs min-[1400px]:table-cell">{new Date(l.createdAt).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "2-digit" })}</td>
                       {canManageTypes && (
                         <td className="px-2.5 py-2.5">
-                          <button type="button" onClick={(e) => { e.stopPropagation(); setDeleting(l); }} aria-label={`Delete ${l.name}`} title="Delete lead"
-                            className="grid h-8 w-8 place-items-center rounded-lg text-[#d64a42] transition hover:bg-[#fdeeee]"><Trash2 size={15} /></button>
+                          <div className="flex items-center gap-1">
+                            <button type="button" onClick={(e) => { e.stopPropagation(); setLosing(l); }} aria-label={`Mark ${l.name} as Lost`} title="Mark as Lost"
+                              className="grid h-8 w-8 place-items-center rounded-lg text-[#c27a1b] transition hover:bg-[#fff3e6]"><Archive size={15} /></button>
+                            <button type="button" onClick={(e) => { e.stopPropagation(); setDeleting(l); }} aria-label={`Delete ${l.name}`} title="Delete lead"
+                              className="grid h-8 w-8 place-items-center rounded-lg text-[#d64a42] transition hover:bg-[#fdeeee]"><Trash2 size={15} /></button>
+                          </div>
                         </td>
                       )}
                     </tr>
@@ -437,6 +465,10 @@ function LeadsContent() {
 
       {viewingCustomer && (
         <CustomerLeadsModal mobile={viewingCustomer.mobile} name={viewingCustomer.name} onClose={() => setViewingCustomer(null)} />
+      )}
+
+      {losing && (
+        <MarkLostDialog name={losing.name} leadCode={losing.leadCode} busy={loseBusy} onConfirm={confirmLost} onCancel={() => setLosing(null)} />
       )}
 
       {deleting && (
